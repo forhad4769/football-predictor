@@ -58,7 +58,9 @@ jobs:
           fi
 
       - name: Build aggregate-only health dashboard
-        run: python scripts/build_health_dashboard.py data-repo site
+        run: |
+          python scripts/build_health_dashboard.py data-repo site
+          PYTHONPATH=. python scripts/build_predictions_page.py data-repo site
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
