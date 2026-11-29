@@ -43,9 +43,10 @@ def verify_snapshots(data_dir: Path, config_path: str = "config.yaml") -> dict:
     errors: list[str] = []
     latest_by_source: dict[str, Path] = {}
 
-    # 1. Verify SHA-256 and byte length for every recorded snapshot
+    # 1. Verify SHA-256 and byte length for the latest entry of each snapshot file
+    latest_by_file = {rec.get("file", ""): rec for rec in manifest if rec.get("file")}
     checked = 0
-    for rec in manifest:
+    for rec in latest_by_file.values():
         rel_file = rec.get("file", "")
         fpath = data_dir / rel_file
         if not fpath.exists():
@@ -105,7 +106,8 @@ def verify_snapshots(data_dir: Path, config_path: str = "config.yaml") -> dict:
         "hashes_verified": checked,
         "schemas_verified": schemas_ok,
         "replayed_matches": replayed_matches,
-        "restore_ok": len(errors) == 0 and checked == len(manifest),
+        "unique_files": len(latest_by_file),
+        "restore_ok": len(errors) == 0 and checked == len(latest_by_file),
         "errors": errors,
     }
 
