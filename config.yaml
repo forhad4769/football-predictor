@@ -14,6 +14,11 @@ elo_params:
     home_advantage: 80.0
     draw_param: 0.75
     summer_shrink: 0.15
+  ucl:
+    k_factor: 28.0
+    home_advantage: 65.0
+    draw_param: 0.75
+    summer_shrink: 0.15
 
 ensemble_weights:
   epl:
@@ -22,6 +27,9 @@ ensemble_weights:
   laliga:
     w_elo: 1.00
     w_poisson: 0.00
+  ucl:
+    w_elo: 0.80
+    w_poisson: 0.20
 
 provisional_defaults:
   elo_drift_warning_pp: 25.0

@@ -34,6 +34,7 @@ jobs:
       - name: Run Phase 2 shadow forecasting & grading
         env:
           PYTHONPATH: "."
+          FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
         run: python scripts/run_phase2_shadow.py data-repo
 
       - name: Commit and push shadow logs (no force-push)

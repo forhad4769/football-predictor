@@ -1,5 +1,6 @@
 import json
 import math
+import os
 import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -16,6 +17,17 @@ def parse_score(score_obj):
         return int(score_obj["ft"][0]), int(score_obj["ft"][1])
     if isinstance(score_obj, list) and len(score_obj) == 2:
         return int(score_obj[0]), int(score_obj[1])
+    return None
+
+
+def parse_ucl_90min_score(score_obj: dict):
+    # Strictly prefer 90-minute regularTime if ET/penalties occurred
+    reg = score_obj.get("regularTime") or {}
+    if reg.get("home") is not None and reg.get("away") is not None:
+        return int(reg["home"]), int(reg["away"])
+    ft = score_obj.get("fullTime") or {}
+    if ft.get("home") is not None and ft.get("away") is not None:
+        return int(ft["home"]), int(ft["away"])
     return None
 
 
@@ -126,6 +138,109 @@ def run_shadow_league(
     return new_forecasts
 
 
+def run_shadow_ucl(
+    cfg: dict,
+    existing_keys: set[tuple],
+    forecasts_path: Path,
+    completed_lookup: dict[str, tuple[int, int]],
+) -> int:
+    api_key = os.getenv("FOOTBALL_DATA_API_KEY")
+    if not api_key:
+        print("[WARN] FOOTBALL_DATA_API_KEY not set; skipping UCL shadow run.")
+        return 0
+
+    elo = EloEngine(**cfg["elo_params"]["ucl"])
+    lam_thresh = float(cfg["provisional_defaults"]["lambda_manual_review_threshold"])
+    pois = OnlinePoissonModel(lambda_threshold=lam_thresh)
+    w_elo = float(cfg["ensemble_weights"]["ucl"]["w_elo"])
+    w_pois = float(cfg["ensemble_weights"]["ucl"]["w_poisson"])
+
+    today = date.today()
+    horizon = today + timedelta(days=7)
+    new_forecasts = 0
+    headers = {**HEADERS, "X-Auth-Token": api_key}
+
+    for idx, season_year in enumerate([2025, 2026]):
+        if idx > 0:
+            elo.apply_summer_shrink()
+            pois.apply_summer_shrink()
+        url = f"https://api.football-data.org/v4/competitions/CL/matches?season={season_year}"
+        r = requests.get(url, headers=headers, timeout=20)
+        if r.status_code != 200:
+            print(f"[WARN] UCL {season_year} fetch returned HTTP {r.status_code}; skipping season.")
+            continue
+
+        matches = r.json().get("matches", [])
+        matches.sort(key=lambda m: m.get("utcDate", ""))
+
+        for m in matches:
+            h_team = (m.get("homeTeam") or {}).get("name")
+            a_team = (m.get("awayTeam") or {}).get("name")
+            if not h_team or not a_team:
+                continue
+
+            match_id = f"ucl_{season_year}_{m['id']}"
+            status = m.get("status", "")
+            sc = parse_ucl_90min_score(m.get("score") or {})
+
+            if status == "FINISHED" and sc:
+                elo.update(h_team, a_team, sc[0], sc[1])
+                pois.update(h_team, a_team, sc[0], sc[1])
+                if season_year == 2026:
+                    completed_lookup[match_id] = sc
+                continue
+
+            if season_year != 2026 or status not in ("SCHEDULED", "TIMED"):
+                continue
+
+            utc_str = m.get("utcDate", "")
+            try:
+                m_date = date.fromisoformat(utc_str[:10])
+            except ValueError:
+                continue
+
+            if today <= m_date <= horizon:
+                fixture_version_id = f"v1_{utc_str[:16]}Z"
+                stage = "T_MINUS_48H"
+                key = (match_id, fixture_version_id, stage)
+                if key in existing_keys:
+                    continue
+
+                eh, ed, ea = elo.predict_1x2(h_team, a_team)
+                pp = pois.predict(h_team, a_team)
+                p_home = w_elo * eh + w_pois * pp.p_home
+                p_draw = w_elo * ed + w_pois * pp.p_draw
+                p_away = w_elo * ea + w_pois * pp.p_away
+
+                rec = {
+                    "match_id": match_id,
+                    "fixture_version_id": fixture_version_id,
+                    "forecast_stage": stage,
+                    "competition": "ucl",
+                    "match_date": m_date.isoformat(),
+                    "home_team": h_team,
+                    "away_team": a_team,
+                    "model_version": cfg["system"]["version"],
+                    "p_home": round(p_home, 4),
+                    "p_draw": round(p_draw, 4),
+                    "p_away": round(p_away, 4),
+                    "lambda_home": round(pp.lambda_home, 3),
+                    "lambda_away": round(pp.lambda_away, 3),
+                    "manual_review_required": pp.manual_review_required,
+                    "publish_enabled": bool(cfg["system"].get("publish_enabled", False)),
+                    "created_utc": datetime.now(timezone.utc).isoformat(),
+                }
+                append_jsonl(forecasts_path, rec)
+                existing_keys.add(key)
+                new_forecasts += 1
+                print(
+                    f"[SHADOW] UCL {m_date} | {h_team} vs {a_team} -> "
+                    f"H:{p_home:.2%} D:{p_draw:.2%} A:{p_away:.2%}"
+                )
+
+    return new_forecasts
+
+
 def grade_forecasts(
     forecasts_path: Path, grades_path: Path, completed_lookup: dict[str, tuple[int, int]]
 ) -> int:
@@ -184,6 +299,7 @@ def main() -> None:
             league_key, filename, cfg, existing_keys, forecasts_path, completed_lookup
         )
 
+    total_new += run_shadow_ucl(cfg, existing_keys, forecasts_path, completed_lookup)
     total_graded = grade_forecasts(forecasts_path, grades_path, completed_lookup)
     print(f"\nPhase 2 Shadow Run Complete: {total_new} new forecasts, {total_graded} newly graded.")
 
