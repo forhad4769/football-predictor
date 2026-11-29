@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import List, Optional, Union
 from pydantic import BaseModel, Field, field_validator
 
 
@@ -7,7 +7,7 @@ class OpenFootballMatch(BaseModel):
     date: str
     team1: str
     team2: str
-    score: Optional[dict] = None
+    score: Optional[Union[dict, List[int]]] = None
 
 
 class OpenFootballPayload(BaseModel):
