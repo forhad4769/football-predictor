@@ -14,8 +14,8 @@ def parse_score(score_obj):
     return None
 
 
-def backtest_league(league_name: str, filename: str, shrink: float) -> None:
-    engine = EloEngine(summer_shrink=shrink)
+def backtest_league(league_name: str, filename: str, params: dict) -> None:
+    engine = EloEngine(**params)
     seasons = ["2024-25", "2025-26", "2026-27"]
     brier_sum, logloss_sum, evaluated = 0.0, 0.0, 0
 
@@ -33,7 +33,6 @@ def backtest_league(league_name: str, filename: str, shrink: float) -> None:
             hg, ag = parsed
             h_team, a_team = m["team1"], m["team2"]
 
-            # Strictly out-of-sample: score only after 2024-25 burn-in
             if season != "2024-25":
                 p_h, p_d, p_a = engine.predict_1x2(h_team, a_team)
                 y_h, y_d, y_a = (1, 0, 0) if hg > ag else ((0, 1, 0) if hg == ag else (0, 0, 1))
@@ -44,10 +43,10 @@ def backtest_league(league_name: str, filename: str, shrink: float) -> None:
 
             engine.update(h_team, a_team, hg, ag)
 
-    print(f"\n=== {league_name} Walk-Forward Backtest (2025-26 to 2026-27) ===")
+    print(f"\n=== {league_name} Tuned Walk-Forward Backtest (2025-26 to 2026-27) ===")
     print(f"Matches evaluated : {evaluated}")
-    print(f"Brier Score       : {brier_sum / evaluated:.4f} (lower is better; uniform=0.6667)")
-    print(f"Log-Loss          : {logloss_sum / evaluated:.4f} (lower is better; uniform=1.0986)")
+    print(f"Brier Score       : {brier_sum / evaluated:.4f}")
+    print(f"Log-Loss          : {logloss_sum / evaluated:.4f}")
     top5 = sorted(engine.ratings.items(), key=lambda x: x[1], reverse=True)[:5]
     print("Current Top 5 Elo :", ", ".join(f"{t} ({r:.0f})" for t, r in top5))
 
@@ -55,6 +54,5 @@ def backtest_league(league_name: str, filename: str, shrink: float) -> None:
 if __name__ == "__main__":
     with open("config.yaml", "r", encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
-    shrink = float(cfg.get("provisional_defaults", {}).get("summer_elo_shrink_factor", 0.25))
-    backtest_league("Premier League", "en.1.json", shrink)
-    backtest_league("La Liga", "es.1.json", shrink)
+    backtest_league("Premier League", "en.1.json", cfg["elo_params"]["epl"])
+    backtest_league("La Liga", "es.1.json", cfg["elo_params"]["laliga"])

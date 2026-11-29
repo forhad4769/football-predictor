@@ -3,8 +3,19 @@ system:
   publish_enabled: false
   late_prediction_cutoff_mins: 5
 
+elo_params:
+  epl:
+    k_factor: 28.0
+    home_advantage: 65.0
+    draw_param: 0.85
+    summer_shrink: 0.15
+  laliga:
+    k_factor: 28.0
+    home_advantage: 80.0
+    draw_param: 0.75
+    summer_shrink: 0.15
+
 provisional_defaults:
-  summer_elo_shrink_factor: 0.25
   elo_drift_warning_pp: 25.0
   lambda_manual_review_threshold: 4.5
 
