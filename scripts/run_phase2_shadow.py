@@ -7,6 +7,7 @@ from pathlib import Path
 import requests
 import yaml
 from src.models.elo_engine import EloEngine
+from src.features.fpl_availability import load_epl_availability, lookup_team_availability
 from src.models.poisson import OnlinePoissonModel
 
 HEADERS = {"User-Agent": "football-predictor-v9.1-phase2-shadow/1.0"}
@@ -56,6 +57,7 @@ def run_shadow_league(
     existing_keys: set[tuple],
     forecasts_path: Path,
     completed_lookup: dict[str, tuple[int, int]],
+    fpl_avail: dict | None = None,
 ) -> int:
     elo = EloEngine(**cfg["elo_params"][league_key])
     lam_thresh = float(cfg["provisional_defaults"]["lambda_manual_review_threshold"])
@@ -124,6 +126,9 @@ def run_shadow_league(
                     "lambda_home": round(pp.lambda_home, 3),
                     "lambda_away": round(pp.lambda_away, 3),
                     "manual_review_required": pp.manual_review_required,
+                    "fpl_home_missing": (lookup_team_availability(fpl_avail or {}, h_team).missing_key_count if league_key == "epl" and lookup_team_availability(fpl_avail or {}, h_team) else None),
+                    "fpl_away_missing": (lookup_team_availability(fpl_avail or {}, a_team).missing_key_count if league_key == "epl" and lookup_team_availability(fpl_avail or {}, a_team) else None),
+                    "fpl_availability_warning": bool(league_key == "epl" and any((lookup_team_availability(fpl_avail or {}, t) and lookup_team_availability(fpl_avail or {}, t).risk_level == "HIGH") for t in (h_team, a_team))),
                     "publish_enabled": bool(cfg["system"].get("publish_enabled", False)),
                     "created_utc": datetime.now(timezone.utc).isoformat(),
                 }
@@ -143,6 +148,7 @@ def run_shadow_ucl(
     existing_keys: set[tuple],
     forecasts_path: Path,
     completed_lookup: dict[str, tuple[int, int]],
+    fpl_avail: dict | None = None,
 ) -> int:
     api_key = os.getenv("FOOTBALL_DATA_API_KEY")
     if not api_key:
@@ -227,6 +233,9 @@ def run_shadow_ucl(
                     "lambda_home": round(pp.lambda_home, 3),
                     "lambda_away": round(pp.lambda_away, 3),
                     "manual_review_required": pp.manual_review_required,
+                    "fpl_home_missing": (lookup_team_availability(fpl_avail or {}, h_team).missing_key_count if league_key == "epl" and lookup_team_availability(fpl_avail or {}, h_team) else None),
+                    "fpl_away_missing": (lookup_team_availability(fpl_avail or {}, a_team).missing_key_count if league_key == "epl" and lookup_team_availability(fpl_avail or {}, a_team) else None),
+                    "fpl_availability_warning": bool(league_key == "epl" and any((lookup_team_availability(fpl_avail or {}, t) and lookup_team_availability(fpl_avail or {}, t).risk_level == "HIGH") for t in (h_team, a_team))),
                     "publish_enabled": bool(cfg["system"].get("publish_enabled", False)),
                     "created_utc": datetime.now(timezone.utc).isoformat(),
                 }
@@ -294,9 +303,10 @@ def main() -> None:
     completed_lookup: dict[str, tuple[int, int]] = {}
 
     total_new = 0
+    fpl_avail = load_epl_availability(data_dir)
     for league_key, filename in [("epl", "en.1.json"), ("laliga", "es.1.json")]:
         total_new += run_shadow_league(
-            league_key, filename, cfg, existing_keys, forecasts_path, completed_lookup
+            league_key, filename, cfg, existing_keys, forecasts_path, completed_lookup, fpl_avail=fpl_avail
         )
 
     total_new += run_shadow_ucl(cfg, existing_keys, forecasts_path, completed_lookup)
