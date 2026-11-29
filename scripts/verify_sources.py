@@ -1,13 +1,7 @@
-import csv
-import io
 import sys
-from datetime import date, timedelta
+import yaml
 import requests
-from src.contracts.sources import (
-    ClubEloRow,
-    FplBootstrapPayload,
-    OpenFootballPayload,
-)
+from src.contracts.sources import FplBootstrapPayload, OpenFootballPayload
 
 HEADERS = {"User-Agent": "football-predictor-v9.1-phase-minus-1/1.0"}
 
@@ -18,49 +12,33 @@ def assert_not_html(resp: requests.Response, name: str) -> None:
         raise RuntimeError(f"[BLOCKED] {name} returned HTML instead of data (HTTP {resp.status_code})")
 
 
-def check_openfootball_domestic() -> bool:
-    seasons = ["2024-25", "2025-26", "2026-27"]
-    leagues = [("EPL", "en.1.json"), ("La Liga", "es.1.json")]
-    for league_name, filename in leagues:
-        for season in seasons:
-            url = f"https://raw.githubusercontent.com/openfootball/football.json/master/{season}/{filename}"
-            try:
-                r = requests.get(url, headers=HEADERS, timeout=15)
-                if r.status_code != 200:
-                    print(f"[FAIL] OpenFootball {league_name} {season}: HTTP {r.status_code}")
-                    return False
-                assert_not_html(r, f"OpenFootball-{league_name}-{season}")
-                payload = OpenFootballPayload.model_validate(r.json())
-                print(f"[PASS] OpenFootball {league_name} {season}: {len(payload.matches)} matches")
-            except Exception as e:
-                print(f"[FAIL] OpenFootball {league_name} {season}: {e}")
-                return False
-    return True
-
-
-def check_clubelo() -> bool:
-    target_date = (date.today() - timedelta(days=1)).isoformat()
-    for scheme in ("http", "https"):
-        url = f"{scheme}://api.clubelo.com/{target_date}"
-        try:
-            r = requests.get(url, headers=HEADERS, timeout=10)
-            if r.status_code != 200:
-                print(f"[FAIL] ClubElo ({scheme}, {target_date}): HTTP {r.status_code}")
-                continue
-            assert_not_html(r, "ClubElo")
-            reader = csv.DictReader(io.StringIO(r.text))
-            rows = [ClubEloRow.model_validate(row) for row in list(reader)[:25]]
-            print(f"[PASS] ClubElo ({scheme}, {target_date}): validated {len(rows)} rows (top club: {rows[0].Club})")
-            return True
-        except requests.RequestException as e:
-            print(f"[FAIL] ClubElo ({scheme}, {target_date}): {type(e).__name__}")
+def check_kill_switch() -> bool:
+    with open("config.yaml", "r", encoding="utf-8") as f:
+        cfg = yaml.safe_load(f)
+    if cfg.get("system", {}).get("publish_enabled", True) is False:
+        print("[PASS] Global kill switch verified: publish_enabled=false")
+        return True
+    print("[FAIL] Global kill switch must be false during Phase -1")
     return False
 
 
+def check_openfootball_domestic() -> bool:
+    for league_name, filename in [("EPL", "en.1.json"), ("La Liga", "es.1.json")]:
+        for season in ["2024-25", "2025-26", "2026-27"]:
+            url = f"https://raw.githubusercontent.com/openfootball/football.json/master/{season}/{filename}"
+            r = requests.get(url, headers=HEADERS, timeout=15)
+            if r.status_code != 200:
+                print(f"[FAIL] OpenFootball {league_name} {season}: HTTP {r.status_code}")
+                return False
+            assert_not_html(r, f"OpenFootball-{league_name}-{season}")
+            payload = OpenFootballPayload.model_validate(r.json())
+            print(f"[PASS] OpenFootball {league_name} {season}: {len(payload.matches)} matches")
+    return True
+
+
 def check_fpl_api() -> bool:
-    url = "https://fantasy.premierleague.com/api/bootstrap-static/"
     try:
-        r = requests.get(url, headers=HEADERS, timeout=15)
+        r = requests.get("https://fantasy.premierleague.com/api/bootstrap-static/", headers=HEADERS, timeout=15)
         if r.status_code != 200:
             print(f"[WARN/DEGRADED] FPL API: HTTP {r.status_code}")
             return False
@@ -75,15 +53,11 @@ def check_fpl_api() -> bool:
 
 if __name__ == "__main__":
     results = {
+        "kill_switch": check_kill_switch(),
         "openfootball_domestic": check_openfootball_domestic(),
-        "clubelo": check_clubelo(),
         "fpl_api": check_fpl_api(),
     }
     print("\nSummary:", results)
-    if not results["openfootball_domestic"]:
-        print("Phase -1 critical blocker (OpenFootball) failed.")
+    if not (results["kill_switch"] and results["openfootball_domestic"]):
         sys.exit(1)
-    if not results["clubelo"]:
-        print("Phase -1 note: ClubElo unreachable from this IP — in-house Elo engine will be required.")
-        sys.exit(1)
-    print("Phase -1 automated source checks passed.")
+    print("Phase -1 automated source checks passed (ClubElo disabled; using in-house Elo).")

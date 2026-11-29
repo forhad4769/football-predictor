@@ -5,26 +5,23 @@ sources:
     license: "CC0-1.0"
     status: "ACTIVE"
     critical: true
-
   openfootball_ucl_history:
     url_template: "https://raw.githubusercontent.com/openfootball/champions-league/master/{season}/cl.txt"
     tier: "official/open"
     license: "CC0-1.0"
     status: "ACTIVE"
     critical: false
-
   clubelo:
     url_template: "http://api.clubelo.com/{date}"
     tier: "official/open"
-    status: "ACTIVE"
-    critical: true
-
+    status: "DISABLED"
+    critical: false
+    notes: "ConnectTimeout from GitHub Actions runner IPs; replaced by in-house elo_engine.py"
   fpl_api:
     url: "https://fantasy.premierleague.com/api/bootstrap-static/"
     tier: "unofficial"
     status: "ACTIVE"
     critical: false
-
   football_data_results:
     url_template: "https://www.football-data.co.uk/mmz4281/{season_code}/{league_code}.csv"
     tier: "restricted"

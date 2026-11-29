@@ -9,6 +9,7 @@ permissions:
 jobs:
   verify-sources:
     runs-on: ubuntu-latest
+    environment: production
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -22,7 +23,20 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: Run Phase -1 source verification
+      - name: Run Phase -1 source & kill-switch verification
         env:
           PYTHONPATH: "."
         run: python scripts/verify_sources.py
+
+      - name: Test DATA_REPO_TOKEN push to private data repo
+        env:
+          DATA_REPO_TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
+        run: |
+          git clone "https://x-access-token:${DATA_REPO_TOKEN}@github.com/forhad4769/football-predictor-data.git" data-repo
+          cd data-repo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          echo "{\"phase_minus_1_verified_utc\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}" > heartbeat.json
+          git add heartbeat.json
+          git commit -m "chore: verify Phase -1 DATA_REPO_TOKEN write access"
+          git push origin main
