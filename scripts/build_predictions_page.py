@@ -3,6 +3,7 @@ import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
 import yaml
+from src.common.cutoff import is_eligible_for_publish
 from src.common.promotion import evaluate_promotion_readiness
 
 
@@ -54,10 +55,11 @@ def main() -> None:
         <ul>{blockers_html}</ul>
         """
     else:
-        today_iso = date.today().isoformat()
+        now_utc = datetime.now(timezone.utc)
+        cutoff_mins = int(cfg.get("system", {}).get("late_prediction_cutoff_mins", 5))
         forecasts = [
             f for f in read_jsonl(data_dir / "shadow" / "forecasts.jsonl")
-            if f.get("match_date", "") >= today_iso and not f.get("manual_review_required", False)
+            if is_eligible_for_publish(f, now_utc=now_utc, cutoff_mins=cutoff_mins)
         ]
         forecasts.sort(key=lambda x: (x.get("match_date", ""), x.get("competition", "")))
         rows = ""
