@@ -1,0 +1,36 @@
+sources:
+  openfootball_domestic:
+    url_template: "https://raw.githubusercontent.com/openfootball/football.json/master/{season}/{league}.json"
+    tier: "official/open"
+    license: "CC0-1.0"
+    status: "ACTIVE"
+    critical: true
+
+  openfootball_ucl_history:
+    url_template: "https://raw.githubusercontent.com/openfootball/champions-league/master/{season}/cl.txt"
+    tier: "official/open"
+    license: "CC0-1.0"
+    status: "ACTIVE"
+    critical: false
+
+  clubelo:
+    url_template: "http://api.clubelo.com/{date}"
+    tier: "official/open"
+    status: "ACTIVE"
+    critical: true
+
+  fpl_api:
+    url: "https://fantasy.premierleague.com/api/bootstrap-static/"
+    tier: "unofficial"
+    status: "ACTIVE"
+    critical: false
+
+  football_data_results:
+    url_template: "https://www.football-data.co.uk/mmz4281/{season_code}/{league_code}.csv"
+    tier: "restricted"
+    status: "DISABLED"
+    usage_status:
+      personal_academic_research: "UNVERIFIED"
+      automated_model_training: "UNVERIFIED"
+      raw_snapshot_hosting: "UNVERIFIED"
+      public_redistribution: "DISABLED"

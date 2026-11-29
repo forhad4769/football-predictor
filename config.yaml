@@ -1,0 +1,14 @@
+system:
+  version: "v9.1"
+  publish_enabled: false
+  late_prediction_cutoff_mins: 5
+
+provisional_defaults:
+  summer_elo_shrink_factor: 0.25
+  elo_drift_warning_pp: 25.0
+  lambda_manual_review_threshold: 4.5
+
+storage_policy:
+  warning_size_gb: 0.5
+  maximum_size_gb: 1.0
+  restore_test_frequency: "quarterly"
