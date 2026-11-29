@@ -31,3 +31,10 @@ sources:
       automated_model_training: "UNVERIFIED"
       raw_snapshot_hosting: "UNVERIFIED"
       public_redistribution: "DISABLED"
+  football_data_org_ucl:
+    url: "https://api.football-data.org/v4/competitions/CL/matches"
+    tier: "official/free-tier"
+    auth_header: "X-Auth-Token"
+    rate_limit: "10 req/min"
+    status: "ACTIVE"
+    critical: true

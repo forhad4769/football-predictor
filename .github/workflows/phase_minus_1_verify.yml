@@ -26,6 +26,7 @@ jobs:
       - name: Run Phase -1 source & kill-switch verification
         env:
           PYTHONPATH: "."
+          FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
         run: python scripts/verify_sources.py
 
       - name: Test DATA_REPO_TOKEN push to private data repo

@@ -41,3 +41,30 @@ class FplElement(BaseModel):
 
 class FplBootstrapPayload(BaseModel):
     elements: List[FplElement] = Field(min_length=100)
+
+
+class FootballDataTeam(BaseModel):
+    id: Optional[int] = None
+    name: Optional[str] = None
+
+
+class FootballDataScore(BaseModel):
+    duration: Optional[str] = None
+    fullTime: Optional[dict] = None
+    regularTime: Optional[dict] = None
+    extraTime: Optional[dict] = None
+    penalties: Optional[dict] = None
+
+
+class FootballDataMatch(BaseModel):
+    id: int
+    utcDate: str
+    status: str
+    stage: Optional[str] = None
+    homeTeam: FootballDataTeam
+    awayTeam: FootballDataTeam
+    score: FootballDataScore
+
+
+class FootballDataMatchesPayload(BaseModel):
+    matches: List[FootballDataMatch] = Field(min_length=1)

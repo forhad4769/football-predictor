@@ -1,7 +1,12 @@
+import os
 import sys
 import yaml
 import requests
-from src.contracts.sources import FplBootstrapPayload, OpenFootballPayload
+from src.contracts.sources import (
+    FootballDataMatchesPayload,
+    FplBootstrapPayload,
+    OpenFootballPayload,
+)
 
 HEADERS = {"User-Agent": "football-predictor-v9.1-phase-minus-1/1.0"}
 
@@ -36,6 +41,23 @@ def check_openfootball_domestic() -> bool:
     return True
 
 
+def check_football_data_ucl() -> bool:
+    api_key = os.getenv("FOOTBALL_DATA_API_KEY")
+    if not api_key:
+        print("[FAIL] FOOTBALL_DATA_API_KEY environment variable is not set")
+        return False
+    url = "https://api.football-data.org/v4/competitions/CL/matches?season=2026"
+    headers = {**HEADERS, "X-Auth-Token": api_key}
+    r = requests.get(url, headers=headers, timeout=15)
+    if r.status_code != 200:
+        print(f"[FAIL] football-data.org UCL 2026-27: HTTP {r.status_code} ({r.text[:120]})")
+        return False
+    assert_not_html(r, "football-data.org-UCL")
+    payload = FootballDataMatchesPayload.model_validate(r.json())
+    print(f"[PASS] football-data.org UCL 2026-27: {len(payload.matches)} matches validated")
+    return True
+
+
 def check_fpl_api() -> bool:
     try:
         r = requests.get("https://fantasy.premierleague.com/api/bootstrap-static/", headers=HEADERS, timeout=15)
@@ -55,9 +77,10 @@ if __name__ == "__main__":
     results = {
         "kill_switch": check_kill_switch(),
         "openfootball_domestic": check_openfootball_domestic(),
+        "football_data_ucl": check_football_data_ucl(),
         "fpl_api": check_fpl_api(),
     }
     print("\nSummary:", results)
-    if not (results["kill_switch"] and results["openfootball_domestic"]):
+    if not (results["kill_switch"] and results["openfootball_domestic"] and results["football_data_ucl"]):
         sys.exit(1)
-    print("Phase -1 automated source checks passed (ClubElo disabled; using in-house Elo).")
+    print("Phase -1 automated source checks passed.")
