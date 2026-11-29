@@ -29,10 +29,13 @@ def main() -> None:
     grades = read_jsonl(data_dir / "shadow" / "grades.jsonl")
 
     latest = safety_runs[-1] if safety_runs else {}
-    total_bytes = sum(int(s.get("bytes", 0)) for s in snapshots)
     unique_dates = len({s.get("run_date") for s in snapshots if s.get("run_date")})
 
-    # Aggregate Phase 2 shadow metrics (no individual picks exposed)
+    repo_size_mb = float(latest.get("repo_size_gb", 0.0)) * 1024.0
+    storage_status = latest.get("storage_status", "OK")
+    lambda_flags = int(latest.get("lambda_review_flags", 0))
+    drift_alerts = latest.get("drift_alerts", [])
+
     total_forecasts = len(forecasts)
     total_graded = len(grades)
     avg_brier = f"{sum(g['brier'] for g in grades) / total_graded:.4f}" if total_graded else "Pending"
@@ -86,7 +89,7 @@ def main() -> None:
     .grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 20px 0; }}
     .card {{ background: #1e293b; padding: 16px; border-radius: 10px; border: 1px solid #334155; }}
     .label {{ font-size: 12px; color: #94a3b8; text-transform: uppercase; }}
-    .val {{ font-size: 22px; font-weight: 700; margin-top: 6px; }}
+    .val {{ font-size: 20px; font-weight: 700; margin-top: 6px; }}
     table {{ width: 100%; border-collapse: collapse; background: #1e293b; border-radius: 10px; overflow: hidden; margin-bottom: 24px; }}
     th, td {{ padding: 10px 12px; text-align: left; border-bottom: 1px solid #334155; font-size: 14px; }}
     th {{ color: #94a3b8; font-weight: 600; }}
@@ -99,11 +102,11 @@ def main() -> None:
     <p class="meta">Aggregate-only public status page. Generated: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}</p>
     <div class="grid">
       <div class="card"><div class="label">Publish Gate</div><div class="val">{badge(latest.get('publish_allowed', False), 'ENABLED', 'LOCKED (SHADOW)')}</div></div>
-      <div class="card"><div class="label">Total Snapshots</div><div class="val">{len(snapshots)} ({unique_dates}d)</div></div>
-      <div class="card"><div class="label">Snapshot Volume</div><div class="val">{total_bytes / (1024 * 1024):.2f} MB</div></div>
+      <div class="card"><div class="label">Repo Size (Cap 1 GB)</div><div class="val">{repo_size_mb:.2f} MB ({storage_status})</div></div>
+      <div class="card"><div class="label">Lambda > 4.5 Flags</div><div class="val">{badge(lambda_flags == 0, '0 FLAGS', f'{lambda_flags} REVIEW')}</div></div>
+      <div class="card"><div class="label">Drift Alerts (>=25pp)</div><div class="val">{badge(len(drift_alerts) == 0, 'NONE', f'{len(drift_alerts)} ALERTS')}</div></div>
       <div class="card"><div class="label">Shadow Forecasts</div><div class="val">{total_forecasts} ({total_graded} graded)</div></div>
-      <div class="card"><div class="label">Shadow Brier</div><div class="val">{avg_brier}</div></div>
-      <div class="card"><div class="label">Shadow Log-Loss</div><div class="val">{avg_ll}</div></div>
+      <div class="card"><div class="label">Shadow Brier / LL</div><div class="val">{avg_brier} / {avg_ll}</div></div>
     </div>
 
     <h2>Phase 2 Shadow Performance (Aggregate Only)</h2>
@@ -114,7 +117,7 @@ def main() -> None:
       <tbody>{shadow_rows_html or '<tr><td colspan="5">No shadow forecasts logged yet.</td></tr>'}</tbody>
     </table>
 
-    <h2>Recent Safety Runs (Last 10)</h2>
+    <h2>Recent Safety Runs (Last 10 | {len(snapshots)} Snapshots across {unique_dates}d)</h2>
     <table>
       <thead>
         <tr><th>Timestamp</th><th>OpenFootball</th><th>UCL (v4)</th><th>FPL</th><th>Storage</th><th>Publish</th></tr>

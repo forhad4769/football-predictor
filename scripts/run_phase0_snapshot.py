@@ -5,6 +5,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 import requests
+from src.common.monitoring import run_monitoring
 from src.common.safety import evaluate_safety_gates
 from src.contracts.sources import (
     FootballDataMatchesPayload,
@@ -92,15 +93,19 @@ def main() -> None:
     except Exception as e:
         print(f"[WARN] fpl_bootstrap skipped: {e}")
 
-    # 4. Evaluate v9.1 hard safety gates & log result
-    report = evaluate_safety_gates("config.yaml", source_results)
-    append_jsonl(data_dir / "logs" / "safety_runs.jsonl", {
+    # 4. Run real-time storage, lambda & drift monitoring
+    mon = run_monitoring(data_dir, "config.yaml")
+    report = evaluate_safety_gates("config.yaml", source_results, repo_size_gb=mon.repo_size_gb)
+
+    combined_record = {
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
         **report.to_dict(),
-    })
-    print("\nSafety Report:", json.dumps(report.to_dict(), indent=2))
+        **mon.to_dict(),
+    }
+    append_jsonl(data_dir / "logs" / "safety_runs.jsonl", combined_record)
+    print("\nSafety & Monitoring Report:", json.dumps(combined_record, indent=2))
 
-    if not (source_results["openfootball_domestic"] and source_results["football_data_ucl"]):
+    if not (source_results["openfootball_domestic"] and source_results["football_data_ucl"] and report.storage_ok):
         sys.exit(1)
 
 
