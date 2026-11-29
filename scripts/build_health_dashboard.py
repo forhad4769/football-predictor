@@ -1,5 +1,6 @@
 import json
 import sys
+from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -24,10 +25,41 @@ def main() -> None:
 
     safety_runs = read_jsonl(data_dir / "logs" / "safety_runs.jsonl")
     snapshots = read_jsonl(data_dir / "logs" / "snapshots.jsonl")
+    forecasts = read_jsonl(data_dir / "shadow" / "forecasts.jsonl")
+    grades = read_jsonl(data_dir / "shadow" / "grades.jsonl")
 
     latest = safety_runs[-1] if safety_runs else {}
     total_bytes = sum(int(s.get("bytes", 0)) for s in snapshots)
     unique_dates = len({s.get("run_date") for s in snapshots if s.get("run_date")})
+
+    # Aggregate Phase 2 shadow metrics (no individual picks exposed)
+    total_forecasts = len(forecasts)
+    total_graded = len(grades)
+    avg_brier = f"{sum(g['brier'] for g in grades) / total_graded:.4f}" if total_graded else "Pending"
+    avg_ll = f"{sum(g['logloss'] for g in grades) / total_graded:.4f}" if total_graded else "Pending"
+
+    by_comp: dict[str, dict] = defaultdict(lambda: {"forecasts": 0, "graded": 0, "brier": 0.0, "ll": 0.0})
+    for f in forecasts:
+        by_comp[f.get("competition", "unknown")]["forecasts"] += 1
+    for g in grades:
+        c = by_comp[g.get("competition", "unknown")]
+        c["graded"] += 1
+        c["brier"] += float(g["brier"])
+        c["ll"] += float(g["logloss"])
+
+    shadow_rows_html = ""
+    for comp, stats in sorted(by_comp.items()):
+        g_cnt = stats["graded"]
+        b_str = f"{stats['brier'] / g_cnt:.4f}" if g_cnt else "Pending"
+        ll_str = f"{stats['ll'] / g_cnt:.4f}" if g_cnt else "Pending"
+        shadow_rows_html += f"""
+        <tr>
+          <td><strong>{comp.upper()}</strong></td>
+          <td>{stats['forecasts']}</td>
+          <td>{g_cnt}</td>
+          <td>{b_str}</td>
+          <td>{ll_str}</td>
+        </tr>"""
 
     rows_html = ""
     for run in reversed(safety_runs[-10:]):
@@ -55,7 +87,7 @@ def main() -> None:
     .card {{ background: #1e293b; padding: 16px; border-radius: 10px; border: 1px solid #334155; }}
     .label {{ font-size: 12px; color: #94a3b8; text-transform: uppercase; }}
     .val {{ font-size: 22px; font-weight: 700; margin-top: 6px; }}
-    table {{ width: 100%; border-collapse: collapse; background: #1e293b; border-radius: 10px; overflow: hidden; }}
+    table {{ width: 100%; border-collapse: collapse; background: #1e293b; border-radius: 10px; overflow: hidden; margin-bottom: 24px; }}
     th, td {{ padding: 10px 12px; text-align: left; border-bottom: 1px solid #334155; font-size: 14px; }}
     th {{ color: #94a3b8; font-weight: 600; }}
     .meta {{ color: #94a3b8; font-size: 13px; }}
@@ -66,11 +98,22 @@ def main() -> None:
     <h1>Football Predictor v9.1 — Pipeline Health</h1>
     <p class="meta">Aggregate-only public status page. Generated: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}</p>
     <div class="grid">
-      <div class="card"><div class="label">Publish Gate</div><div class="val">{badge(latest.get('publish_allowed', False), 'ENABLED', 'LOCKED (PHASE 0)')}</div></div>
-      <div class="card"><div class="label">Total Snapshots</div><div class="val">{len(snapshots)}</div></div>
-      <div class="card"><div class="label">Days Captured</div><div class="val">{unique_dates}</div></div>
+      <div class="card"><div class="label">Publish Gate</div><div class="val">{badge(latest.get('publish_allowed', False), 'ENABLED', 'LOCKED (SHADOW)')}</div></div>
+      <div class="card"><div class="label">Total Snapshots</div><div class="val">{len(snapshots)} ({unique_dates}d)</div></div>
       <div class="card"><div class="label">Snapshot Volume</div><div class="val">{total_bytes / (1024 * 1024):.2f} MB</div></div>
+      <div class="card"><div class="label">Shadow Forecasts</div><div class="val">{total_forecasts} ({total_graded} graded)</div></div>
+      <div class="card"><div class="label">Shadow Brier</div><div class="val">{avg_brier}</div></div>
+      <div class="card"><div class="label">Shadow Log-Loss</div><div class="val">{avg_ll}</div></div>
     </div>
+
+    <h2>Phase 2 Shadow Performance (Aggregate Only)</h2>
+    <table>
+      <thead>
+        <tr><th>Competition</th><th>Forecasts Logged</th><th>Matches Graded</th><th>Avg Brier</th><th>Avg Log-Loss</th></tr>
+      </thead>
+      <tbody>{shadow_rows_html or '<tr><td colspan="5">No shadow forecasts logged yet.</td></tr>'}</tbody>
+    </table>
+
     <h2>Recent Safety Runs (Last 10)</h2>
     <table>
       <thead>
