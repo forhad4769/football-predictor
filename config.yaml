@@ -15,6 +15,14 @@ elo_params:
     draw_param: 0.75
     summer_shrink: 0.15
 
+ensemble_weights:
+  epl:
+    w_elo: 0.80
+    w_poisson: 0.20
+  laliga:
+    w_elo: 1.00
+    w_poisson: 0.00
+
 provisional_defaults:
   elo_drift_warning_pp: 25.0
   lambda_manual_review_threshold: 4.5
