@@ -11,6 +11,8 @@ class PoissonPrediction:
     lambda_home: float
     lambda_away: float
     manual_review_required: bool
+    p_over_2_5: float = 0.0
+    p_btts: float = 0.0
 
 
 def _poisson_pmf(k: int, lam: float) -> float:
@@ -56,7 +58,7 @@ class OnlinePoissonModel:
         lam_h, lam_a = self.expected_goals(home_team, away_team)
         manual_review = (lam_h > self.lambda_threshold) or (lam_a > self.lambda_threshold)
 
-        p_home = p_draw = p_away = 0.0
+        p_home = p_draw = p_away = p_over_2_5 = p_btts = 0.0
         for hg in range(self.max_goals + 1):
             ph = _poisson_pmf(hg, lam_h)
             for ag in range(self.max_goals + 1):
@@ -71,6 +73,10 @@ class OnlinePoissonModel:
                 elif hg == 1 and ag == 1:
                     prob *= max(0.0, 1.0 - self.rho)
 
+                if hg + ag >= 3:
+                    p_over_2_5 += prob
+                if hg >= 1 and ag >= 1:
+                    p_btts += prob
                 if hg > ag:
                     p_home += prob
                 elif hg == ag:
@@ -86,6 +92,8 @@ class OnlinePoissonModel:
             lambda_home=lam_h,
             lambda_away=lam_a,
             manual_review_required=manual_review,
+            p_over_2_5=p_over_2_5 / total,
+            p_btts=p_btts / total,
         )
 
     def update(self, home_team: str, away_team: str, home_goals: int, away_goals: int) -> None:
