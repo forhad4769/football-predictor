@@ -100,7 +100,7 @@ def run_shadow_league(
 
             if today <= m_date <= horizon:
                 fixture_version_id = f"v1_{m_date.isoformat()}"
-                stage = "T_MINUS_48H"
+                stage = "daily_0615_utc"
                 key = (match_id, fixture_version_id, stage)
                 if key in existing_keys:
                     continue
@@ -115,14 +115,19 @@ def run_shadow_league(
                     "match_id": match_id,
                     "fixture_version_id": fixture_version_id,
                     "forecast_stage": stage,
+                    "hours_to_kickoff": None,
+                    "kickoff_confidence": "DATE_ONLY",
                     "competition": league_key,
                     "match_date": m_date.isoformat(),
                     "home_team": h_team,
                     "away_team": a_team,
                     "model_version": cfg["system"]["version"],
+                    "blend_weights": {"elo": w_elo, "dc": w_pois},
                     "p_home": round(p_home, 4),
                     "p_draw": round(p_draw, 4),
                     "p_away": round(p_away, 4),
+                    "p_elo": {"home": round(eh, 4), "draw": round(ed, 4), "away": round(ea, 4)},
+                    "p_dc": {"home": round(pp.p_home, 4), "draw": round(pp.p_draw, 4), "away": round(pp.p_away, 4)},
                     "lambda_home": round(pp.lambda_home, 3),
                     "lambda_away": round(pp.lambda_away, 3),
                     "manual_review_required": pp.manual_review_required,
@@ -207,10 +212,17 @@ def run_shadow_ucl(
 
             if today <= m_date <= horizon:
                 fixture_version_id = f"v1_{utc_str[:16]}Z"
-                stage = "T_MINUS_48H"
+                stage = "daily_0615_utc"
                 key = (match_id, fixture_version_id, stage)
                 if key in existing_keys:
                     continue
+
+                now_utc = datetime.now(timezone.utc)
+                try:
+                    ko_dt = datetime.fromisoformat(utc_str.replace("Z", "+00:00"))
+                    hours_to_ko = round((ko_dt - now_utc).total_seconds() / 3600.0, 2)
+                except ValueError:
+                    hours_to_ko = None
 
                 eh, ed, ea = elo.predict_1x2(h_team, a_team)
                 pp = pois.predict(h_team, a_team)
@@ -222,20 +234,25 @@ def run_shadow_ucl(
                     "match_id": match_id,
                     "fixture_version_id": fixture_version_id,
                     "forecast_stage": stage,
+                    "hours_to_kickoff": hours_to_ko,
+                    "kickoff_confidence": "MEDIUM",
                     "competition": "ucl",
                     "match_date": m_date.isoformat(),
                     "home_team": h_team,
                     "away_team": a_team,
                     "model_version": cfg["system"]["version"],
+                    "blend_weights": {"elo": w_elo, "dc": w_pois},
                     "p_home": round(p_home, 4),
                     "p_draw": round(p_draw, 4),
                     "p_away": round(p_away, 4),
+                    "p_elo": {"home": round(eh, 4), "draw": round(ed, 4), "away": round(ea, 4)},
+                    "p_dc": {"home": round(pp.p_home, 4), "draw": round(pp.p_draw, 4), "away": round(pp.p_away, 4)},
                     "lambda_home": round(pp.lambda_home, 3),
                     "lambda_away": round(pp.lambda_away, 3),
                     "manual_review_required": pp.manual_review_required,
-                    "fpl_home_missing": (lookup_team_availability(fpl_avail or {}, h_team).missing_key_count if league_key == "epl" and lookup_team_availability(fpl_avail or {}, h_team) else None),
-                    "fpl_away_missing": (lookup_team_availability(fpl_avail or {}, a_team).missing_key_count if league_key == "epl" and lookup_team_availability(fpl_avail or {}, a_team) else None),
-                    "fpl_availability_warning": bool(league_key == "epl" and any((lookup_team_availability(fpl_avail or {}, t) and lookup_team_availability(fpl_avail or {}, t).risk_level == "HIGH") for t in (h_team, a_team))),
+                    "fpl_home_missing": None,
+                    "fpl_away_missing": None,
+                    "fpl_availability_warning": False,
                     "publish_enabled": bool(cfg["system"].get("publish_enabled", False)),
                     "created_utc": datetime.now(timezone.utc).isoformat(),
                 }
