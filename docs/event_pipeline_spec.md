@@ -25,3 +25,15 @@ All event records live in two append-only JSONL files under `football-predictor-
 - **`DEGRADED` vs. `event_uncertainty`:** `DEGRADED` is strictly for pipeline/data health failures (triggers `baseline_elo` fallback and counts against safety metrics). Real-world uncertainty (e.g., a coaching change) uses `event_uncertainty`, implemented later as **shrinkage toward baseline** (since v9.1 outputs point probabilities, not intervals).
 - **`fixture_version_id` vs. `forecast_stage`:** `fixture_version_id` is strictly for postponements and schedule changes. Post-event re-forecasts use a new `forecast_stage` row (v9.1 currently runs daily only, with no `T-2h` stage yet).
 - **No unproven clash proxies:** Card-rate spikes and xG-underperformance morale heuristics are excluded. Use a generic `news_flag` reviewed monthly.
+
+## 4. Model Governance, Lead Time & Kickoff Verification
+- **Primary forecast & frozen blend:** The primary published/graded forecast is the ensemble blend defined in `config.yaml` (EPL: `0.8` Elo / `0.2` Dixon-Coles; La Liga & UCL: `1.0` Elo / `0.0` Dixon-Coles). Component probabilities (`p_elo`, `p_dc`) are logged alongside the primary forecast, and **blend weights are strictly frozen for the duration of the soak**.
+- **Explicit lead-time logging:** Every forecast row must record `hours_to_kickoff` alongside `forecast_stage`, so lead-time analysis never depends on stage labels.
+- **Single-source UCL kickoff verification:** Because `football-data.org` is the sole live source for 2026–27 UCL kickoffs (OpenFootball covers historical results), the two-source disagreement guard cannot run. UCL `kickoff_confidence` is capped at `MEDIUM` until a second live source is added, and postponements are detected solely via API status changes.
+- **Gemini-extracted events:** All Gemini-extracted team-news events remain strictly **observe-only** (`applied: false`) throughout the soak, identically to all other event sources.
+
+## 5. Soak Checkpoints & Statistical Power (2026–27 Season)
+- **Checkpoint 1 (~100 graded matches):** Pooled across EPL and La Liga (target: early February 2027).
+- **Checkpoint 2 (~300 graded matches):** Pooled across EPL and La Liga (target: March–April 2027), with per-league breakdowns treated as secondary only.
+- **UCL reporting:** Descriptive reporting only (reliability bins and error summaries; no formal model comparison) until a second season of shadow data exists.
+- **Power & decision rule at 300 matches:** A paired log-loss comparison at $N \approx 300$ has a standard error of roughly $0.005\text{–}0.01$, meaning it can reliably detect differences of $\ge 0.01\text{–}0.02$ (catching broken or badly calibrated models) but will likely be inconclusive for small improvements. **`"inconclusive, keep in shadow"` is a valid Checkpoint 2 outcome**; fine-grained model decisions remain governed by multi-season historical walk-forward backtests.
